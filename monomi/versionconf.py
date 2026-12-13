@@ -24,6 +24,14 @@ because of it. Read from data MONOMI already has, so nothing is sent.
 
 CVEs in InternetDB belong to the whole IP, not to one product, so the label
 is per server.
+
+Frozen versions (v1.36.1): Shodan often names no OS at all. From a bug bounty
+run: openssl 1.1.1k, Apache 2.4.37, mod_wsgi 4.6.4 and Python 3.6, with 226
+CVEs, and no OS CPE. Those are exactly the versions RHEL 8 ships and keeps
+for its whole life. So when two or more of a server's versions match what
+one distro release ships (FROZEN), it's distro_build too, "likely", with the
+matches as the reason. Two, never one: a lone upstream Apache 2.4.37 is rare
+but possible, and one match proves nothing.
 """
 
 import re
@@ -56,6 +64,44 @@ DISTRO_WORDS = [
 ]
 
 
+# (vendor, product, version) a distro release ships and keeps (backporting fixes
+# into it), -> that release. Versions only distros still run years later; two or
+# more matches from one release mark a server as that distro's build.
+RHEL7 = "Red Hat Enterprise Linux 7 (or CentOS 7, Oracle 7, Amazon Linux 2)"
+RHEL8 = "Red Hat Enterprise Linux 8 (or a rebuild: CentOS 8, Rocky 8, Alma 8, Oracle 8)"
+RHEL9 = "Red Hat Enterprise Linux 9 (or a rebuild: Rocky 9, Alma 9, Oracle 9)"
+FROZEN = {
+    ("apache", "http_server", "2.4.6"): RHEL7, ("openbsd", "openssh", "7.4"): RHEL7,
+    ("openssl", "openssl", "1.0.2k"): RHEL7, ("php", "php", "5.4.16"): RHEL7,
+    ("python", "python", "2.7.5"): RHEL7,
+    ("apache", "http_server", "2.4.37"): RHEL8, ("openbsd", "openssh", "8.0"): RHEL8,
+    ("openssl", "openssl", "1.1.1k"): RHEL8, ("openssl", "openssl", "1.1.1g"): RHEL8,
+    ("openssl", "openssl", "1.1.1c"): RHEL8, ("modwsgi", "mod_wsgi", "4.6.4"): RHEL8,
+    ("python", "python", "3.6"): RHEL8, ("python", "python", "3.6.8"): RHEL8,
+    ("nginx", "nginx", "1.14.1"): RHEL8,
+    ("openbsd", "openssh", "8.7"): RHEL9, ("python", "python", "3.9"): RHEL9,
+}
+MIN_FROZEN = 2
+
+
+def _frozen(cpes) -> tuple:
+    """(release, [matching cpes]) for the release with the most frozen-version
+    matches among the server's CPEs, or (None, [])."""
+    hits = {}
+    for cpe in cpes or []:
+        parts = _cpe_parts(cpe)
+        if not _versioned(parts):
+            continue
+        version = re.sub(r"p\d+$", "", parts[3])         # OpenSSH 8.0p1 -> 8.0
+        release = FROZEN.get((parts[1], parts[2], version)) or FROZEN.get((parts[1], parts[2], parts[3]))
+        if release:
+            hits.setdefault(release, []).append(cpe)
+    if not hits:
+        return None, []
+    release = max(hits, key=lambda r: len(hits[r]))
+    return release, hits[release]
+
+
 def _cpe_parts(cpe: str) -> list:
     """['a', 'apache', 'http_server', '2.4.37'] from cpe:/a:apache:http_server:2.4.37
     (the older URI form InternetDB uses) or cpe:2.3:a:apache:http_server:2.4.37:..."""
@@ -86,6 +132,11 @@ def classify(cpes, headers=()) -> dict:
             if pattern.search(str(value)):
                 return {"level": DISTRO, "why": f"the header \"{str(value)[:80]}\" names {name}, which "
                         "backports fixes without changing versions", "distro": name}
+    release, matched = _frozen(cpes)
+    if len(matched) >= MIN_FROZEN:
+        names = ", ".join(" ".join(_cpe_parts(c)[2:4]) for c in matched)
+        return {"level": DISTRO, "why": f"its versions are the ones {release.split(' (')[0]} ships and keeps "
+                f"({names}), so it's likely that distro's build, which backports fixes", "distro": release}
     versioned = [c for c in cpes or [] if _versioned(_cpe_parts(c))]
     if versioned:
         return {"level": CONFIRMED, "why": f"a versioned product ({versioned[0]}) and no distro build marker",

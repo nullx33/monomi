@@ -662,7 +662,7 @@ def distro_note(own: list) -> str | None:
     if not distro:
         return None
     n = len({c for d in distro for c in d["vulns"]})
-    names = sorted({d["version_confidence"]["distro"] for d in distro})
+    names = sorted({d["version_confidence"]["distro"].split(" (")[0] for d in distro})   # v1.36.1: short names
     return (f"{len(distro)} of these servers are distro builds ({', '.join(names)}): their {n} CVE match(es) "
             "come from versions that backport fixes, so most are likely already fixed (version_confidence)")
 

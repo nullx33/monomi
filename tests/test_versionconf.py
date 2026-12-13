@@ -126,3 +126,42 @@ def test_the_terminal_names_the_distro_builds():
     note = cli.distro_note(own)
     assert note.startswith("1 of these servers are distro builds (Red Hat Enterprise Linux): their 2 CVE match(es)")
     assert cli.distro_note(own[1:]) is None
+
+
+# --- v1.36.1: frozen versions (Shodan names no OS) -----------------------------
+
+ATS_API = ["cpe:/a:openssl:openssl:1.1.1k", "cpe:/a:apache:http_server:2.4.37", "cpe:/a:modwsgi:mod_wsgi:4.6.4",
+           "cpe:/a:python:python:3.6", "cpe:/a:amazon:elastic_load_balancing"]
+
+
+def test_the_real_corporate_tools_server_is_a_likely_rhel8_build():
+    # Shodan's exact CPEs for the server with 226 CVEs: no OS named at all
+    got = versionconf.classify(ATS_API)
+    assert got["level"] == DISTRO and got["distro"].startswith("Red Hat Enterprise Linux 8")
+    assert "openssl 1.1.1k" in got["why"] and "http_server 2.4.37" in got["why"] and "likely" in got["why"]
+
+
+def test_one_frozen_version_alone_proves_nothing():
+    assert versionconf.classify(["cpe:/a:apache:http_server:2.4.37"])["level"] == CONFIRMED
+    assert versionconf.classify(["cpe:/a:apache:http_server:2.4.37", "cpe:/a:nginx:nginx:1.25.3"])["level"] == CONFIRMED
+
+
+def test_openssh_patch_suffix_and_rhel7():
+    got = versionconf.classify(["cpe:/a:openbsd:openssh:7.4p1", "cpe:/a:apache:http_server:2.4.6"])
+    assert got["level"] == DISTRO and got["distro"].startswith("Red Hat Enterprise Linux 7")
+
+
+def test_matches_from_different_releases_dont_add_up():
+    # one RHEL 7 version + one RHEL 8 version is not two of either
+    assert versionconf.classify(["cpe:/a:apache:http_server:2.4.6", "cpe:/a:openssl:openssl:1.1.1k"])["level"] == CONFIRMED
+
+
+def test_an_os_cpe_still_wins_over_frozen_versions():
+    got = versionconf.classify(ATS_API + ["cpe:/o:canonical:ubuntu_linux:20.04"])
+    assert got["distro"] == "Ubuntu"
+
+
+def test_the_terminal_uses_the_short_distro_name():
+    from monomi import cli
+    note = cli.distro_note([{"vulns": ["CVE-1"] * 3, "version_confidence": versionconf.classify(ATS_API)}])
+    assert "(Red Hat Enterprise Linux 8)" in note and "rebuild" not in note
