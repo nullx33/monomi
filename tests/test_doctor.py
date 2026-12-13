@@ -431,7 +431,10 @@ def test_no_certificate_source_is_a_fail(monkeypatch):
 
     for name in ("check_crtsh_website", "check_crtsh_database", "check_certspotter", "check_otx"):
         monkeypatch.setattr(doctor, name, down)
-    assert statuses(doctor.check_ct_sources()) == [WARN, WARN, WARN, WARN, FAIL]
+    out = doctor.check_ct_sources()
+    # v1.37.0: Chaos's keyless "not used" line comes after the FAIL and never counts as a source answering
+    assert statuses(out) == [WARN, WARN, WARN, WARN, FAIL, OK]
+    assert out[-1]["name"] == "chaos" and "not used" in out[-1]["detail"]
 
 
 def test_one_certificate_source_is_enough(monkeypatch):

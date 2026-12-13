@@ -33,8 +33,8 @@ import os
 import stat
 import sys
 
-USED = ("OTX_API_KEY", "SUBDOMAIN_CENTER_API_KEY")                  # what Monomi loads
-SUITE = ("OTX_API_KEY", "SUBDOMAIN_CENTER_API_KEY", "NVD_API_KEY")   # what the shared file may hold
+USED = ("OTX_API_KEY", "SUBDOMAIN_CENTER_API_KEY", "PDCP_API_KEY")                  # what Monomi loads
+SUITE = ("OTX_API_KEY", "SUBDOMAIN_CENTER_API_KEY", "PDCP_API_KEY", "NVD_API_KEY")   # the shared file may hold
 
 
 def keys_path() -> str:

@@ -28,7 +28,7 @@ import requests
 
 from monomi import (activelog, approvals, aws_ranges, dnscheck, home, internetdb, keys, llm, mcp_setup, rate,
                     threatintel, ui)
-from monomi.collectors import certspotter, crtsh, crtsh_db, otx, pacing, saved
+from monomi.collectors import certspotter, chaos, crtsh, crtsh_db, otx, pacing, saved
 from monomi.common import USER_AGENT
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -528,6 +528,30 @@ def check_otx():
     return result(SRC, "otx", OK, f"AlienVault OTX reachable · {key_note}")
 
 
+CHAOS_CHECK_URL = "https://dns.projectdiscovery.io/dns/" + EXAMPLE   # the domain's count, not its list
+CHAOS_TIMEOUT = 15
+
+
+def check_chaos():
+    """ProjectDiscovery Chaos (v1.37.0): optional. Without a key it isn't
+    used, which is fine; with one, is the key accepted?"""
+    if not chaos.api_key():
+        return result(SRC, "chaos", OK, f"Chaos not used: no key in {chaos.KEY_VAR} (optional, free at "
+                      "cloud.projectdiscovery.io, finds hosts the other sources miss)")
+    try:
+        resp = requests.get(CHAOS_CHECK_URL, headers={"Authorization": chaos.api_key()}, timeout=CHAOS_TIMEOUT)
+    except requests.RequestException as e:
+        return result(SRC, "chaos", WARN, f"Chaos: {net_error(e, CHAOS_TIMEOUT)} · key set in {chaos.KEY_VAR}")
+    if resp.status_code in (401, 403):
+        return result(SRC, "chaos", WARN, f"Chaos refused the key in {chaos.KEY_VAR}",
+                      "copy the key again from cloud.projectdiscovery.io")
+    if resp.status_code == 429:
+        return result(SRC, "chaos", WARN, f"Chaos: rate limited · key set in {chaos.KEY_VAR}", "wait")
+    if resp.status_code not in (200, 404):
+        return result(SRC, "chaos", WARN, f"Chaos: HTTP {resp.status_code} · key set in {chaos.KEY_VAR}")
+    return result(SRC, "chaos", OK, f"Chaos reachable · key set in {chaos.KEY_VAR}")
+
+
 def check_ct_sources():
     """The subdomain sources (three certificate logs and OTX), at the same time.
     Scans need at least one."""
@@ -539,7 +563,9 @@ def check_ct_sources():
                           "no subdomain source answered, so scans can't find "
                           "hostnames right now",
                           "try again in a few minutes (--hosts FILE still works)"))
-    return out
+    # Chaos after the "no source answered" check: it's optional, and a keyless
+    # "not used" line must never count as a source that answered (v1.37.0)
+    return out + [check_chaos()]
 
 
 def check_shodan():

@@ -77,8 +77,9 @@ def no_database_network(monkeypatch):
     """No test reaches subdomain.center, HackerTarget or AnubisDB (v1.32):
     scans in tests see them as failed. test_sources.py keeps references to
     the real fetch_raw functions for its own tests."""
-    from monomi.collectors import anubis, hackertarget, subcenter
-    for module in (anubis, hackertarget, subcenter):
+    from monomi.collectors import anubis, chaos, hackertarget, subcenter
+    monkeypatch.delenv(chaos.KEY_VAR, raising=False)   # v1.37.0: Chaos never runs in tests unless one sets a key
+    for module in (anubis, chaos, hackertarget, subcenter):
         def off(domain, timeout=None, label=module.LABEL):
             raise RuntimeError(f"{label} is off in tests")
         monkeypatch.setattr(module, "fetch_raw", off)

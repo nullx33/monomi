@@ -406,8 +406,9 @@ def find_subdomains(domain: str, detail: str = "summary", already_ran: list[str]
                     expand: bool = False) -> dict:
     """Find a domain's subdomains from public Certificate Transparency logs
     (crt.sh and Cert Spotter), AlienVault OTX passive DNS (hostnames seen
-    answering in DNS, including ones with no certificate), and the
-    subdomain.center, HackerTarget and AnubisDB databases. Passive: never
+    answering in DNS, including ones with no certificate), the
+    subdomain.center, HackerTarget and AnubisDB databases, and
+    ProjectDiscovery's Chaos when PDCP_API_KEY is set. Passive: never
     contacts the target itself. A source marked "partial" gave an
     incomplete list (subdomain.center's keyless answer is a random sample).
     Also returns wildcard cert names (*.example.com): a wildcard means there
@@ -488,7 +489,7 @@ def find_subdomains(domain: str, detail: str = "summary", already_ran: list[str]
                 "found": r["subdomain_count"],
                 "certificates_seen": r.get("certificates_seen"),  # CT logs
                 "records_seen": r.get("records_seen"),            # OTX / HackerTarget passive DNS
-                "names_seen": r.get("names_seen"),                # subdomain.center / AnubisDB (v1.32)
+                "names_seen": r.get("names_seen"),                # subdomain.center / AnubisDB / Chaos
                 "collected_at": r["collected_at"],
                 "from_saved": r.get("from_saved", False),
                 "partial": r.get("partial"),  # why the list was cut short, or None
