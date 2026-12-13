@@ -14,6 +14,10 @@ import pytest  # noqa: E402
 
 from monomi import activelog, dnscheck, enrich  # noqa: E402
 from monomi.collectors import otx, pacing, saved  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+# "Now" for saved copies in tests: a few days after the copies the tests save
+SAVED_CLOCK = datetime(2026, 11, 20, tzinfo=timezone.utc)
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -29,8 +33,11 @@ def pacing_dir(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def saved_dir(tmp_path, monkeypatch):
-    """Every test gets its own empty folder for saved source copies, never the real scans/."""
+    """Every test gets its own empty folder for saved source copies, never the real scans/.
+    The saved-copy clock is pinned too: tests save copies dated November 2026, which
+    passed the 30-day limit on the real calendar in December and broke 5 tests."""
     monkeypatch.setattr(saved, "SCANS_DIR", str(tmp_path / "scans"))
+    monkeypatch.setattr(saved, "utcnow", lambda: SAVED_CLOCK)
     return tmp_path / "scans"
 
 

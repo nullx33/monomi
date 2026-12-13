@@ -5,7 +5,7 @@ Shared helpers used across MONOMI: version info, hostname checks, timestamps.
 import re
 from datetime import datetime, timezone
 
-VERSION = "1.35.0"
+VERSION = "1.35.1"
 USER_AGENT = f"nullx33-monomi/{VERSION} (passive OSINT research)"
 # Active checks (--fingerprint, --exposed-files) contact the target's own
 # servers, so they say so plainly: a site owner reading their logs should

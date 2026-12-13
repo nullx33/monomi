@@ -139,3 +139,14 @@ def test_evidence_says_saved_copy():
     first = evidence.build_evidence(results)[0]
     assert first["sources"][0]["name"] == "certspotter (saved copy)"
     assert first["sources"][0]["collected_at"] == "2026-11-05T12:00:00+00:00"
+
+
+def test_load_checks_age_against_the_saved_clock(monkeypatch):
+    # v1.35.1: load() reads "now" from saved.utcnow(), which conftest pins, so
+    # copies with fixed dates don't expire on the real calendar
+    from datetime import datetime, timezone
+    saved.save("lab", _record("certspotter"))                       # 2026-11-05
+    monkeypatch.setattr(saved, "utcnow", lambda: datetime(2026, 12, 4, 12, tzinfo=timezone.utc))
+    assert saved.load("lab", "certspotter") is not None             # 29 days
+    monkeypatch.setattr(saved, "utcnow", lambda: datetime(2026, 12, 6, 12, tzinfo=timezone.utc))
+    assert saved.load("lab", "certspotter") is None                 # 31 days: too old

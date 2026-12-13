@@ -24,6 +24,12 @@ SCANS_DIR = home.data_dir("scans")
 MAX_AGE_DAYS = 30
 
 
+def utcnow() -> datetime:
+    """The clock load() checks a copy's age against. One place, so tests can pin it
+    (their saved copies have fixed dates, which would otherwise expire on the calendar)."""
+    return datetime.now(timezone.utc)
+
+
 def _path(domain: str, source: str) -> str:
     """scans/<domain>/sources/<source>.json, e.g. "crt.sh database" -> crt.sh-database.json."""
     if not domain or os.path.basename(domain) != domain or domain.startswith("."):
@@ -51,7 +57,7 @@ def load(domain: str, source: str, now: datetime | None = None) -> dict | None:
         collected = datetime.fromisoformat(record["collected_at"])
     except (OSError, ValueError, KeyError, TypeError):
         return None  # no copy yet, or one we can't trust: same as having none
-    now = now or datetime.now(timezone.utc)
+    now = now or utcnow()
     if record.get("source") != source or now - collected > timedelta(days=MAX_AGE_DAYS):
         return None
     record["from_saved"] = True
