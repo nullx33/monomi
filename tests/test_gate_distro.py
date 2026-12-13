@@ -124,3 +124,44 @@ def test_a_server_without_cves_is_never_checked(monkeypatch):
     got = internetdb.lookup({"hosts": {"kafka-0.corp.test": {"ips": ["3.1.1.1"]}},
                              "ip_info": {"3.1.1.1": {"provider": "AWS"}}})
     assert "host_mismatch" not in got["ips"]["3.1.1.1"]
+
+
+# --- v1.36.3: a stale record is a lead too; "an Ubuntu build" ----------------
+
+def stale(results, ip="198.51.100.7"):
+    d = results["exposure"]["ips"][ip]
+    d["cpes"] = ["cpe:/a:palletsprojects:flask:2.0.1"]
+    d["version_confidence"] = versionconf.classify(d["cpes"])
+    d["host_mismatch"] = {"role": "message broker", "software": ["Flask"], "why": "named like a message broker"}
+    return results
+
+
+def test_cves_on_a_stale_record_are_a_lead_not_a_path():
+    out, ev = run(stale(with_cves(no_side_door())))
+    assert out["paths"] == []
+    (lead,) = other_leads(out)
+    assert lead["title"] == ("Check whether the CVEs matched to 198.51.100.7 are this server's "
+                             "(Shodan's record looks old)")
+    assert lead["missing"].startswith("198.51.100.7's CVEs rest on a Shodan record that looks old: it's named "
+                                      "like a message broker but the record shows Flask")
+    assert "--fingerprint" in lead["missing"]
+
+
+def test_without_the_stale_check_it_would_be_a_path(monkeypatch):
+    from monomi import gate
+    monkeypatch.setattr(gate, "stale_ips", lambda results: {})
+    out, ev = run(stale(with_cves(no_side_door())))
+    assert len(out["paths"]) == 1
+
+
+def test_a_stale_record_doesnt_open_a_side_door():
+    out, ev = run(stale(three_side_doors()))
+    assert not any("side door" in p["title"] for p in out["paths"])
+    assert any(p["title"].startswith("Check whether") and "side door" in p["title"] for p in out["leads"])
+
+
+def test_an_ubuntu_build():
+    ubuntu = ["cpe:/a:nginx:nginx:1.18.0", "cpe:/o:canonical:ubuntu_linux:20.04"]
+    out, ev = run(label(with_cves(no_side_door()), ubuntu))
+    (lead,) = other_leads(out)
+    assert lead["missing"].startswith("198.51.100.7 is an Ubuntu build:")

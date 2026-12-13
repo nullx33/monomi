@@ -438,6 +438,7 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
     distro_ips = {ip: (d.get("version_confidence") or {}).get("distro") or "a distribution"
                   for ip, d in exp_ips.items()
                   if (d.get("version_confidence") or {}).get("level") == versionconf.DISTRO}
+    stale_ips = {ip for ip, d in exp_ips.items() if d.get("host_mismatch")}   # v1.36.3: likely old record
     # A lead's "missing" line must not say "none found" when nobody looked
     looked = "exposure" in results
 
@@ -593,7 +594,8 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
         door = risky + cves + [fact for _, fact in secrets]  # a way into the server itself (gate check 5)
         # v1.36.2: the gate doesn't count a distro build's CVEs as a way in
         # (check 5), so the title only promises a side door when something else is
-        real_door = risky + [e for e in cves if e["host"] not in distro_ips] + [fact for _, fact in secrets]
+        real_door = risky + [e for e in cves if e["host"] not in distro_ips and e["host"] not in stale_ips] \
+            + [fact for _, fact in secrets]
         no_door = (f"nothing shows a way into {'this host' if one else 'these hosts'} yet "
                    + (f"(no risky open service or known CVE on {where})" if looked else
                       f"(open services and known CVEs on {where} weren't looked up: --ports wasn't run)"))
@@ -643,11 +645,13 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
         steps = [_step(f"{ip} shows software versions or matching CVEs", cves + leaks, "Observed"),
                  _step("An attacker checks whether the running version really has those flaws "
                        "and tries public exploits", cves + leaks, "Lead")]
-        if ip in distro_ips:
-            # v1.36.2: the gate makes this a lead (check 5); the words say why
-            distro = distro_ips[ip].split(" (")[0]
+        if ip in distro_ips or ip in stale_ips:
+            # v1.36.2 / v1.36.3: the gate makes this a lead (check 5); the words say why
             hosts = on_ip or exp_ips[ip].get("hosts", [])
-            candidates.append(_path(f"Check whether the CVEs matched to {ip} apply ({distro} build)", "Low",
+            title = (f"Check whether the CVEs matched to {ip} apply ({distro_ips[ip].split(' (')[0]} build)"
+                     if ip in distro_ips else
+                     f"Check whether the CVEs matched to {ip} are this server's (Shodan's record looks old)")
+            candidates.append(_path(title, "Low",
                                     steps, "Server compromise, if the version is really vulnerable", action,
                                     door=cves, hosts=hosts, ips=[ip], rule="known_cves",
                                     targets=_targets(hosts, [ip], cves=exp_ips[ip].get("vulns", []),

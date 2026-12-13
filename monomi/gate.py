@@ -245,6 +245,7 @@ class Context:
         enr = results.get("enrichment") or {}
         self.private = {ip for h in enr.get("hosts", {}).values() for ip in h.get("private_ips", [])}
         self.distro = distro_ips(results)
+        self.stale = stale_ips(results)
 
 
 def _names(items, most=3):
@@ -386,21 +387,47 @@ def distro_ips(results: dict) -> dict[str, tuple[str, int]]:
             for ip, d in ips.items() if (d.get("version_confidence") or {}).get("level") == DISTRO}
 
 
+def stale_ips(results: dict) -> dict[str, dict]:
+    """v1.36.3: {ip: host_mismatch} for servers whose Shodan software doesn't
+    fit their names (versionconf.host_fit): the record is likely old, so its
+    CVEs may not be this server's at all."""
+    ips = ((results.get("exposure") or {}).get("ips") or {})
+    return {ip: d["host_mismatch"] for ip, d in ips.items() if isinstance(d.get("host_mismatch"), dict)}
+
+
+def _a(word: str) -> str:
+    """"a" or "an" before a word (v1.36.3: "an Ubuntu build")."""
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
+def _doubted(ip: str, ctx) -> str | None:
+    """Why a CVE on this IP isn't a way in, or None (v1.36.2, v1.36.3)."""
+    if ip in ctx.distro:
+        distro, n = ctx.distro[ip]
+        return (f"{ip} is {_a(distro)} {distro} build: its {n} CVE match(es) come from versions that "
+                "backport fixes, so none is shown to apply (version_confidence)")
+    if ip in ctx.stale:
+        fit = ctx.stale[ip]
+        return (f"{ip}'s CVEs rest on a Shodan record that looks old: it's named like {_a(fit['role'])} "
+                f"{fit['role']} but the record shows {', '.join(fit['software'])} (host_mismatch), so they "
+                "may not be this server's; --fingerprint checks what answers now")
+    return None
+
+
 def way_in(candidate: dict, ctx: Context) -> str | None:
     """Check 5, observed way in: the path's door is an observed fact (a risky
     open service, a matched CVE, a claimable dangling CNAME, a DMARC record).
     A CVE matched on a distro build doesn't count (v1.36.2): the version
-    it was matched to is usually backported, so it isn't shown to apply."""
+    it was matched to is usually backported, so it isn't shown to apply.
+    Nor does one on a server whose Shodan record looks old (v1.36.3)."""
     gate_input = candidate["gate_input"]
     door = [e for e in gate_input["door"]
-            if not (isinstance(e, dict) and e.get("kind") == "cves" and e.get("host") in ctx.distro)]
+            if not (isinstance(e, dict) and e.get("kind") == "cves" and _doubted(e.get("host"), ctx))]
     if door:
         return None
     if gate_input["door"]:
-        hit = sorted({e["host"] for e in gate_input["door"]})   # all of them distro CVE facts
-        parts = [f"{ip} is a {ctx.distro[ip][0]} build: its {ctx.distro[ip][1]} CVE match(es)" for ip in hit]
-        return (f"{'; '.join(parts)} come from versions that backport fixes, so none is shown to "
-                "apply (version_confidence)")
+        hit = sorted({e["host"] for e in gate_input["door"]})   # all of them doubted CVE facts
+        return "; ".join(_doubted(ip, ctx) for ip in hit)
     return gate_input["no_door"]
 
 

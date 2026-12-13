@@ -1200,6 +1200,15 @@ def show_changes(results: dict) -> None:
     domain = results["target"]
     fresh, partial, notes = history_input(results)
     previous = history.load_last(domain)
+    # v1.36.3: a source that "worked" but fell to almost nothing is cut short
+    for name, (was, now) in history.collapsed(previous, fresh).items():
+        partial[name] = fresh.pop(name)
+        why = (f"answered with {now} name(s), against {was} last scan: likely a rate limit or an "
+               "outage, so it counts as cut short")
+        notes[name] = f"{HISTORY_LABELS[name]} {why}"
+        for key in HISTORY_SOURCES[name]:            # so --json (and s33k's coverage) say so too
+            if key in results.get("sources", {}) and not results["sources"][key].get("partial"):
+                results["sources"][key]["partial"] = why
     entries = history.build(previous, fresh, partial)
     print()
     if not entries:

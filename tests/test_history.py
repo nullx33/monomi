@@ -233,3 +233,42 @@ def test_a_partial_entry_without_the_incomplete_mark_still_counts():
     "incomplete" key (the 41xlab release-check baseline)."""
     saved = {"scanned_at": T, "sources": {"certspotter": {"subdomains": ["a.lab.test"], "status": PARTIAL}}}
     assert history.incomplete_sources(saved) == {"certspotter"}
+
+
+# --- v1.36.3: a source that "works" but falls to almost nothing ---------------
+
+MANY = [f"h{i}.lab.test" for i in range(30)]
+
+
+def test_a_source_that_collapses_to_nothing_marks_nothing_gone(capsys):
+    """The Corporate Tools run: OTX gave 501 records, then 0 with no error,
+    and 76 hosts only it had listed showed as [GONE]."""
+    run(scan(src("crt.sh database", "a.lab.test"), src("otx", *MANY, certs=False)), capsys)
+    results = scan(src("crt.sh database", "a.lab.test"), src("otx", certs=False))
+    changes, out = run(results, capsys)
+    assert changes["removed"] == []
+    assert "AlienVault OTX answered with 0 name(s), against 30 last scan" in out
+    assert results["sources"]["otx"]["partial"].startswith("answered with 0 name(s)")   # in --json too
+    # the next full answer doesn't bring them back as [NEW]
+    changes, _ = run(scan(src("crt.sh database", "a.lab.test"), src("otx", *MANY, certs=False)), capsys)
+    assert changes["added"] == [] and changes["removed"] == []
+
+
+def test_a_real_drop_on_a_small_list_still_counts(capsys):
+    few = MANY[:5]
+    run(scan(src("otx", *few, certs=False)), capsys)
+    changes, _ = run(scan(src("otx", certs=False)), capsys)
+    assert changes["removed"] == sorted(few)          # under COLLAPSE_MIN: a small list can really empty
+
+
+def test_a_drop_that_isnt_a_collapse_is_trusted(capsys):
+    run(scan(src("otx", *MANY, certs=False)), capsys)
+    changes, out = run(scan(src("otx", *MANY[:10], certs=False)), capsys)  # a third left: not below a tenth
+    assert len(changes["removed"]) == 20 and "Not complete" not in out
+
+
+def test_collapsed_compares_only_with_a_complete_list():
+    previous = {"scanned_at": T, "sources": {"otx": {"subdomains": MANY, "status": PARTIAL, "incomplete": True}}}
+    assert history.collapsed(previous, {"otx": []}) == {}
+    previous["sources"]["otx"] = {"subdomains": MANY, "status": FRESH}
+    assert history.collapsed(previous, {"otx": []}) == {"otx": (30, 0)}

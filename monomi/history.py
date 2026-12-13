@@ -22,6 +22,15 @@ LEGACY_SOURCES = ("crt.sh", "certspotter")
 
 FRESH, PARTIAL, CARRIED = "fresh", "partial", "carried"
 
+# A source that answers "fine" with almost nothing (v1.36.3). From a bug
+# bounty run: AlienVault OTX gave 501 records one scan and 0 the next, with
+# no error, so 76 hosts only it had listed were marked [GONE]. A list that
+# drops below a tenth of what it was, from at least COLLAPSE_MIN names, is
+# almost always a rate limit or an outage, not 9 in 10 hosts disappearing:
+# it counts as cut short (partial), so it can't make hosts look gone.
+COLLAPSE_MIN = 20
+COLLAPSE_SHARE = 0.10
+
 
 def _domain_dir(domain: str) -> str:
     return os.path.join(SCANS_DIR, domain)
@@ -74,6 +83,24 @@ def build(previous: dict | None, fresh: dict, partial: dict) -> dict[str, dict]:
             if name in was_incomplete:
                 out[name]["incomplete"] = True
     return dict(sorted(out.items()))
+
+
+def collapsed(previous: dict | None, fresh: dict) -> dict[str, tuple[int, int]]:
+    """{source: (names last scan, names now)} for every source in fresh whose
+    list fell below COLLAPSE_SHARE of last scan's, from at least COLLAPSE_MIN
+    (v1.36.3). Only compared with a list known to be complete: a cut-short
+    or carried list may hold more than the source really knows."""
+    before = source_lists(previous)
+    unsure = incomplete_sources(previous)
+    out = {}
+    for name, hosts in fresh.items():
+        was = len(before.get(name, []))
+        if name in unsure or was < COLLAPSE_MIN:
+            continue
+        now = len(set(hosts))
+        if now < was * COLLAPSE_SHARE:
+            out[name] = (was, now)
+    return out
 
 
 def incomplete_sources(scan: dict | None) -> set[str]:
