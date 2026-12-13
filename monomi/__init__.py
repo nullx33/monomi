@@ -1,5 +1,5 @@
 """
-OSLO-33 / MONOMI - passive domain reconnaissance with AI synthesis.
+Nullx33 / MONOMI - passive domain reconnaissance with AI synthesis.
 
 This folder is the MONOMI package. Other tools (like AKASHI) import it:
 

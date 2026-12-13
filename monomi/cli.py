@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OSLO-33 / MONOMI - passive domain reconnaissance with AI synthesis.
+Nullx33 / MONOMI - passive domain reconnaissance with AI synthesis.
 
 Usage:
     python monomi.py example.com
@@ -64,13 +64,13 @@ def cli_rate(text: str) -> float:
 
 def build_parser() -> argparse.ArgumentParser:
     """All of MONOMI's command-line options."""
-    parser = argparse.ArgumentParser(description="OSLO-33 / MONOMI - passive domain recon")
+    parser = argparse.ArgumentParser(description="Nullx33 / MONOMI - passive domain recon")
     parser.add_argument("domain", nargs="?", help="target domain, e.g. example.com")
     parser.add_argument("--import", dest="import_file", metavar="FILE", help="analyze a SpiderFoot CSV export")
     parser.add_argument("--json", metavar="FILE", help="save raw results to a JSON file")
     parser.add_argument("--export", type=report.parse_formats, metavar="FORMATS",
                         help="save the report as files: all, or any of md,html,csv (e.g. --export html,csv)")
-    parser.add_argument("--ai", action="store_true", help="have AI write a summary report: Claude (needs ANTHROPIC_API_KEY), or any OpenAI-compatible model with O33_AI_URL and O33_AI_MODEL")
+    parser.add_argument("--ai", action="store_true", help="have AI write a summary report: Claude (needs ANTHROPIC_API_KEY), or any OpenAI-compatible model with NX33_AI_URL and NX33_AI_MODEL")
     parser.add_argument("--enrich", action="store_true", help="resolve hosts to IPs and look up hosting provider/ASN (sends DNS queries)")
     parser.add_argument("--no-expand", action="store_true",
                         help="with --enrich, don't look for more hosts through parent names and "

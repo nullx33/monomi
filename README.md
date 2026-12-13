@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OSLO-33/monomi/main/assets/monomi-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/OSLO-33/monomi/main/assets/monomi-light.png">
-    <img src="https://raw.githubusercontent.com/OSLO-33/monomi/main/assets/monomi-banner.png" alt="MONOMI by OSLO-33" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Nullx33/monomi/main/assets/monomi-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Nullx33/monomi/main/assets/monomi-light.png">
+    <img src="https://raw.githubusercontent.com/Nullx33/monomi/main/assets/monomi-banner.png" alt="MONOMI by Nullx33" width="420">
   </picture>
 </p>
 
-**MONOMI: passive attack surface recon and IP threat-intel, with AI-written analysis and an MCP server, by OSLO-33.**
+**MONOMI: passive attack surface recon and IP threat-intel, with AI-written analysis and an MCP server, by Nullx33.**
 
 Most recon tools hand you a raw list of hostnames. MONOMI collects a domain's public footprint and then has Claude explain it in plain English: how the infrastructure is organized, what deserves a closer look, how an attacker would most likely get in, and who should fix what first.
 
@@ -34,7 +34,7 @@ Most recon tools hand you a raw list of hostnames. MONOMI collects a domain's pu
 - **Merged, de-duplicated results**
 - **Hosting enrichment (`--enrich`):** resolves each host to its IP and looks up the network owner (ASN), provider, and country via Team Cymru's free IP-to-ASN service. Shows a host table, a hosting breakdown chart, and flags hosts that point to private/internal IPs in public DNS. Hosts with no IPv4 address get a second DNS look that says why: **no_such_host** (the name doesn't exist, double-checked with two DNS-over-HTTPS servers, Cloudflare and Google), **dangling_cname** (a CNAME pointing to a deleted name), **ipv6_only**, **no_address** (the name exists but has no address, often a retired host), **conflicting** (system DNS and DNS-over-HTTPS disagree, so it's unknown), **servfail** (the DNS servers tried but couldn't get an answer, even after a retry: often a broken zone or a rate limit) or **lookup_failed**. Every check uses the same DNS helper and the same status words. **Wildcards (v1.18):** a zone with a wildcard record (`*.example.com`) answers for any name, so junk names from passive DNS look live. MONOMI asks DNS about 3 made-up names in each zone a host sits in; where they resolve, hosts whose answer matches the wildcard (the same CNAME end, or IPs from its pool) are set aside: one line per wildcard with a few example names, the full list in `--json` (`wildcard_only`), and left out of every count, check and attack path, since DNS can't tell them apart from names nobody set up. A CDN wildcard answers in every subzone, so zones with the same answer print as one block (biggest zones first), and set-aside names that a certificate names exactly (crt.sh, Cert Spotter) are listed on their own line as likely real (`with_certificate` in `--json`). A resolver that answers for names that don't exist (some ISPs and VPNs) is caught first, and then the check is skipped with a note
 - **Open ports and CVEs (`--ports`):** looks up each IP in [Shodan InternetDB](https://internetdb.shodan.io/) (free, no key, passive: Shodan's existing data, no traffic to the target). Flags risky internet-facing services (RDP, SMB, databases, Docker API), counts known CVEs, and separates shared CDN edge IPs (Cloudflare, Fastly, Akamai, Imperva, Vercel, and AWS CloudFront, detected from [Amazon's published IP ranges](https://ip-ranges.amazonaws.com/ip-ranges.json)) so their ports aren't blamed on the target. Edge IPs are also caught from Shodan's service fingerprints (CPEs), which finds Cloudflare and Okta on IP ranges they don't own, and each one says why it was flagged (`edge_reason`). A hostname whose CNAME points to an edge service (CloudFront, Okta, Fastly, Akamai, Cloudflare, Imperva, Azure Front Door, Vercel) also marks its IPs as edge. Only IPs that matter get a row
-- **Hand-off to [KAIDOKU](https://github.com/OSLO-33/kaidoku) (`--cves FILE`):** saves every CVE found, ready for `python kaidoku.py --file FILE`
+- **Hand-off to [KAIDOKU](https://github.com/Nullx33/kaidoku) (`--cves FILE`):** saves every CVE found, ready for `python kaidoku.py --file FILE`
 - **Web tech + security headers (`--fingerprint`, active):** one homepage request per live host reads headers like Server and X-Powered-By to spot web servers, frameworks and exposed versions, and checks the same response for missing or weak security headers (HSTS, CSP, X-Frame-Options / frame-ancestors, X-Content-Type-Options, Referrer-Policy). Hosts that redirect aren't judged, and the header check makes no extra requests. If HTTPS fails with a TLS error or is refused (not on a timeout), it retries once over plain HTTP and flags the broken HTTPS
 - **Exposed API specs and source maps (`--exposed-files`, active):** for each live host, checks a short list of well-known paths for a public OpenAPI/Swagger spec, and reads the homepage's own scripts for JavaScript source maps (`.map`). GET requests only — never POSTs, never follows a spec to call the API. A file counts only when it really parses as what it claims to be, so a site that returns a page for every path isn't mistaken for a spec. Reports a spec's endpoint count, any internal server names it lists and whether it declares auth; for a source map, how many source files it names and whether the original code is embedded (`sourcesContent`) — the code itself is never saved or shown. At most 14 requests per host
 - **Live pages (`--probe`, active):** loads each live host's homepage the way a browser does and follows its redirects (up to 5), so you see where it really lands (to `www`, a login page, another site) and the page's title. A redirect is where the target picks the next address, so each one is checked before anything is sent: http(s) on port 80 or 443 only, a URL that names one clear host, in your scope, and never a private or local address (an IP like `127.0.0.1` or `169.254.169.254`, or a name that resolves to one). A refused redirect is reported with its reason, never followed. At most 12 requests and 60 seconds per host, enforced in code. The record says what the server claims the body is (`content_type`) and what it really looked like (`body_kind`: json, html, empty, other), so "no title" always comes with its reason. Only HTML-labeled pages are read, at most 64 KB. The first module of the app-mapper
@@ -71,14 +71,14 @@ MONOMI is being field-tested by bug bounty hunters who already run recon through
    ```
    Or over MCP: run `python monomi.py mcp setup`, restart your client, and give your agent the [MONOMI skill](skills/monomi/SKILL.md).
 3. **Leave the active checks off on a first run.** If you try them later, approve a scope file first and check what it refuses (see [Scope file](#mcp-server-mode)).
-4. **Tell us what broke** with a [field test issue](https://github.com/OSLO-33/monomi/issues/new?template=field-test.md). The version is in the banner (`by OSLO-33 · v...`). Leave out secrets, tokens and anything outside the program's scope, and redact target names if the program doesn't allow disclosure.
+4. **Tell us what broke** with a [field test issue](https://github.com/Nullx33/monomi/issues/new?template=field-test.md). The version is in the banner (`by Nullx33 · v...`). Leave out secrets, tokens and anything outside the program's scope, and redact target names if the program doesn't allow disclosure.
 
 ## Installation
 
 Requires Python 3.14+.
 
 ```bash
-git clone https://github.com/OSLO-33/monomi.git
+git clone https://github.com/Nullx33/monomi.git
 cd monomi
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
@@ -93,7 +93,7 @@ MONOMI runs on Windows without WSL. In PowerShell:
 
 ```powershell
 python --version                # must be 3.14 or newer
-git clone https://github.com/OSLO-33/monomi.git
+git clone https://github.com/Nullx33/monomi.git
 cd monomi
 python -m venv venv
 venv\Scripts\Activate.ps1
@@ -121,13 +121,13 @@ Scans, reports and the AWS range cache go in `scans/`, `reports/` and `cache/`:
 
 ### Using MONOMI from other tools
 
-MONOMI is one package, `monomi`, so other tools (like OSLO-33's AKASHI) can import it:
+MONOMI is one package, `monomi`, so other tools (like Nullx33's AKASHI) can import it:
 
 ```python
 from monomi import emailauth, evidence, takeover
 ```
 
-Install a released version straight from GitHub: `pip install "monomi @ git+https://github.com/OSLO-33/monomi@v1.33.0"`. It isn't on PyPI yet. The scan fields and functions other tools rely on are locked by `tests/test_contract.py`, and the approvals core the rest of the OSLO-33 suite builds on by `tests/test_approvalcore.py`.
+Install a released version straight from GitHub: `pip install "monomi @ git+https://github.com/Nullx33/monomi@v1.35.0"`. It isn't on PyPI yet. The scan fields and functions other tools rely on are locked by `tests/test_contract.py`, and the approvals core the rest of the Nullx33 suite builds on by `tests/test_approvalcore.py`.
 
 **Reading a saved scan (`--json`, since v1.15.0).** The file starts with `"monomi_version"`. Compare it as numbers with `monomi.common.scan_version(results)` (as text, `"1.15.0"` sorts before `"1.9.0"`); it's `None` for scans saved before v1.15.0, which don't have the fields below. In `"paths"`, every item in `paths`, `leads` and `set_aside` has:
 
@@ -167,15 +167,17 @@ export CLAUDE_MODEL="model-id-here"
 
 ### Another model (any OpenAI-compatible endpoint, v1.34.0)
 
-Claude is the default, but `--ai` can use any model that speaks the OpenAI chat API instead: a local one (Ollama, LM Studio, llama.cpp's server, vLLM) or a hosted one (Venice, OpenRouter, ...). Three settings, shared by the OSLO-33 suite:
+Claude is the default, but `--ai` can use any model that speaks the OpenAI chat API instead: a local one (Ollama, LM Studio, llama.cpp's server, vLLM) or a hosted one (Venice, OpenRouter, ...). Three settings, shared by the Nullx33 suite:
 
 ```bash
-export O33_AI_URL="http://localhost:11434/v1"   # the API's base URL (this one is Ollama's)
-export O33_AI_MODEL="llama3.1:70b"              # required: the model to ask
-export O33_AI_KEY="your-key-here"               # only if the service needs a key
+export NX33_AI_URL="http://localhost:11434/v1"   # the API's base URL (this one is Ollama's)
+export NX33_AI_MODEL="llama3.1:70b"              # required: the model to ask
+export NX33_AI_KEY="your-key-here"               # only if the service needs a key
 ```
 
-With `O33_AI_URL` set, `--ai` sends the same prompt and the same data to that endpoint, and no Claude key is needed. Unset it to go back to Claude. The report header names where it ran (`model: llama3.1:70b via localhost:11434`), and `python monomi.py doctor` checks the settings and that the endpoint lists your model.
+Before v1.35.0 these were named `O33_AI_URL` / `O33_AI_MODEL` / `O33_AI_KEY`. The old names aren't read, and if only they are set `--ai` stops (nothing is sent, not even to Claude) and gives the rename command: `sed -i 's/O33_AI_/NX33_AI_/g' ~/.bashrc`.
+
+With `NX33_AI_URL` set, `--ai` sends the same prompt and the same data to that endpoint, and no Claude key is needed. Unset it to go back to Claude. The report header names where it ran (`model: llama3.1:70b via localhost:11434`), and `python monomi.py doctor` checks the settings and that the endpoint lists your model.
 
 The rules, since a scan's hostnames and CVEs go to this endpoint:
 - **Plain `http://` only to this machine** (`localhost`, `127.0.0.1`, `::1`). Anything else must be `https://`, or nothing is sent.
@@ -205,7 +207,7 @@ python monomi.py doctor
 
 It checks, in about 10 seconds:
 - **Setup:** the Python version, every package in `requirements.txt` (installed and new enough), and that `scans/`, `reports/` and `cache/` can be written to (and which folder holds them, see [Where MONOMI keeps its data](#where-monomi-keeps-its-data))
-- **Claude API:** whether `ANTHROPIC_API_KEY` is set (only its first 7 characters are ever shown), whether the API accepts it (one free call that lists models, no tokens used), and which model `--ai` would use. With `O33_AI_URL` set, **AI endpoint** instead: whether the URL is allowed, a model is named, and the endpoint answers and lists that model (no scan data sent)
+- **Claude API:** whether `ANTHROPIC_API_KEY` is set (only its first 7 characters are ever shown), whether the API accepts it (one free call that lists models, no tokens used), and which model `--ai` would use. With `NX33_AI_URL` set, **AI endpoint** instead: whether the URL is allowed, a model is named, and the endpoint answers and lists that model (no scan data sent)
 - **DNS:** system DNS and public DNS on port 53, and DNS-over-HTTPS (Cloudflare and Google). A VPN's DNS can drop lookups under load, and doctor says so when port 53 fails
 - **Sources:** crt.sh (website and database), Cert Spotter (how much of the free hourly quota is used, or when a cooldown ends), AlienVault OTX (and whether `OTX_API_KEY` is set), Shodan InternetDB, Amazon's IP range list and the Tor exit list
 - **MCP:** whether the Claude desktop app's config has MONOMI in it and points at this copy of MONOMI (read-only; `python monomi.py mcp setup` fixes it), the API key file the server loads, approvals waiting for your yes, the last active request, the rate, and any v1.19 flags still in a config
@@ -478,7 +480,7 @@ It shows the change and asks before writing (`--yes` skips the question). Only t
 
 Then fully quit the Claude app, not just its window (Windows: right-click its tray icon > Quit; macOS: Cmd+Q), open it again, and ask Claude to run MONOMI's `ping` tool. `python monomi.py doctor` also checks the entry. Run setup again after moving the MONOMI folder or rebuilding the venv.
 
-**API keys over MCP (v1.20).** The Claude app doesn't read `~/.bashrc`, so the server loads `OTX_API_KEY` from the OSLO-33 suite's key file, `~/.config/oslo33/keys.env` (the same file `s33k mcp` uses; before v1.33.0 it was `~/.config/0x41/`, and `doctor` gives the move command if the old one is still there). `python monomi.py mcp keys` writes it from your terminal's keys without showing them; it must be readable only by you (permissions 600), values are never printed, and other tools' keys in it are kept. `doctor` checks it.
+**API keys over MCP (v1.20).** The Claude app doesn't read `~/.bashrc`, so the server loads `OTX_API_KEY` from the Nullx33 suite's key file, `~/.config/nullx33/keys.env` (the same file `s33k mcp` uses; before v1.35.0 it was `~/.config/oslo33/`, and `doctor` gives the move command if the old one is still there). `python monomi.py mcp keys` writes it from your terminal's keys without showing them; it must be readable only by you (permissions 600), values are never printed, and other tools' keys in it are kept. `doctor` checks it.
 
 **Upgrading from v1.19.** `--allow-active`, `--scope` and `--research` are gone from `mcp setup` and the server config. The server ignores them (with a note), and `python monomi.py mcp setup` removes them from every config copy; `doctor` names any that are left.
 
@@ -528,7 +530,7 @@ monomi/                     # the repo
 │   ├── cli.py              # the command line (was monomi.py)
 │   ├── doctor.py           # setup check: packages, API key, DNS, sources, MCP (monomi.py doctor)
 │   ├── analysis.py         # AI analysis layer (prompts and payloads; Claude by default)
-│   ├── llm.py              # any OpenAI-compatible endpoint for --ai (O33_AI_URL)
+│   ├── llm.py              # any OpenAI-compatible endpoint for --ai (NX33_AI_URL)
 │   ├── enrich.py           # DNS + ASN/provider enrichment
 │   ├── internetdb.py       # Shodan InternetDB: open ports + CVEs per IP
 │   ├── fingerprint.py      # HTTP header fingerprinting (--fingerprint, active)
@@ -538,9 +540,9 @@ monomi/                     # the repo
 │   ├── content.py          # content discovery: checked files + leads (--content, active)
 │   ├── categorize.py       # rule-based hostname categories
 │   ├── mcp_server.py       # MCP server mode (7 passive tools, 4 active that need approval, active_run, active_status)
-│   ├── approvalcore.py     # approvals core shared by the OSLO-33 suite (records, typed yes, single-use claim)
+│   ├── approvalcore.py     # approvals core shared by the Nullx33 suite (records, typed yes, single-use claim)
 │   ├── approvals.py        # terminal approvals for active MCP checks (monomi.py approve)
-│   ├── keys.py             # API keys for the MCP server from ~/.config/oslo33/keys.env (monomi.py mcp keys)
+│   ├── keys.py             # API keys for the MCP server from ~/.config/nullx33/keys.env (monomi.py mcp keys)
 │   ├── mcp_setup.py        # adds MONOMI to an MCP client's config: Claude, Codex, OpenCode, Hermes (monomi.py mcp setup)
 │   ├── scope.py            # scope file for active checks: parse, match, hash pinning
 │   ├── activelog.py        # scans/active.log: every active request and refusal
@@ -626,7 +628,7 @@ The tests cover hostname filtering, domain cleaning, evidence citation checks, c
 - [x] Passive subdomain discovery (crt.sh + Cert Spotter)
 - [x] Change detection between scans
 - [x] DNS + hosting provider enrichment
-- [x] Open ports and known CVEs via Shodan InternetDB, with hand-off to [KAIDOKU](https://github.com/OSLO-33/kaidoku)
+- [x] Open ports and known CVEs via Shodan InternetDB, with hand-off to [KAIDOKU](https://github.com/Nullx33/kaidoku)
 - [x] SpiderFoot import (`--import`): run MONOMI's AI analysis on SpiderFoot exports
 - [x] Evidence-backed findings: numbered evidence, Observed / Inference / Lead labels, citation check, Evidence section in reports
 - [x] v1.0: code cleanup, shared helpers, test suite
@@ -707,6 +709,7 @@ The tests cover hostname filtering, domain cleaning, evidence citation checks, c
 - [x] v1.33.2: the rest of the names v1.33.1 missed: "MONOMI MCP server" (the ping reply, the startup lines, the tool descriptions Claude reads), "the person running MONOMI approves..." and a few README examples. Display text only
 - [x] v1.33.3: the company is written OSLO-33 (was OSLO33) in the docs, help text, AI prompts and the key file's header. The key folder `~/.config/oslo33/` and the User-Agent `oslo33-monomi/...` keep their names. Display text only
 - [x] v1.34.0: `--ai` on any OpenAI-compatible endpoint (issue #36): set `O33_AI_URL` and `O33_AI_MODEL` (and `O33_AI_KEY` if the service needs one) to use a local model or another hosted one instead of Claude; same prompt and data, plain http only to this machine, redirects refused, the key never shown. Claude stays the default and its reports don't change. `doctor` checks the endpoint
+- [x] v1.35.0: the suite is now Nullx33 (code name 0x33 unchanged). The repo moved to [github.com/Nullx33/monomi](https://github.com/Nullx33/monomi) (old links redirect). The shared key folder is now `~/.config/nullx33/`: the old `~/.config/oslo33/` is never read, and when only it exists the MCP server's startup notes and `doctor` give the move command (`mv ~/.config/oslo33 ~/.config/nullx33`). The `--ai` settings are now `NX33_AI_URL` / `NX33_AI_MODEL` / `NX33_AI_KEY`; if only the old `O33_AI_` names are set, `--ai` stops with the rename command instead of quietly using Claude, and `doctor` fails the check the same way. The User-Agent is `nullx33-monomi/...`. Display text, help, AI prompts and the banner tag read `by Nullx33`
 
 **Next**
 - [ ] ffuf as an optional `--content` backend, for big wordlists on targets that allow a high rate: keeping MONOMI's scope check, request log and per-host cap in front of it
@@ -726,14 +729,14 @@ The tests cover hostname filtering, domain cleaning, evidence citation checks, c
 
 ## Licensing
 
-Copyright (c) 2026 OSLO-33.
+Copyright (c) 2026 Nullx33.
 
 From v1.28.0 on, MONOMI is licensed under the **GNU Affero General Public License v3.0 only** (AGPL-3.0-only); see [LICENSE](LICENSE). Versions before v1.28.0 were released under the MIT License and stay under it.
 
 In short: you can use, study, change and share it. If you share a changed version, or run one as a network service other people use, you must make its source available to them under the same license. This is a summary; the LICENSE text is what counts.
 
-Outside contributions need a contributor license agreement (CLA), so OSLO-33 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.
+Outside contributions need a contributor license agreement (CLA), so Nullx33 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.
 
 ---
 
-Built by **OSLO-33**.
+Built by **Nullx33**.

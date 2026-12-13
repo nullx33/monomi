@@ -148,7 +148,7 @@ def check_packages():
                           "packages: " + ", ".join(good)))
     for name in optional_off:
         if name == "anthropic" and llm.configured():
-            continue   # --ai goes to O33_AI_URL, which doesn't need it
+            continue   # --ai goes to NX33_AI_URL, which doesn't need it
         out.append(result("Setup", name, WARN,
                           f"{name} not installed, so {OPTIONAL[name]}",
                           PIP_FIX))
@@ -195,6 +195,9 @@ def describe_key(key):
 
 
 def check_api_key():
+    note = llm.old_vars_note()
+    if note:   # v1.35.0: the O33_AI_ names aren't read any more
+        return [result(AI_ENDPOINT, "settings", FAIL, note, llm.RENAME_FIX)]
     if llm.configured():
         return check_ai_endpoint()   # --ai goes there, so no Claude key is needed
     key = os.environ.get("ANTHROPIC_API_KEY")
@@ -263,26 +266,26 @@ AI_ENDPOINT = "AI endpoint"
 
 
 def check_ai_endpoint(environ=None):
-    """O33_AI_URL is set (v1.34.0): is it allowed, is a model named, does it answer?
+    """NX33_AI_URL is set (v1.34.0): is it allowed, is a model named, does it answer?
     Lists the endpoint's models only: no scan data is sent."""
     env = os.environ if environ is None else environ
     try:
         base, model, key = llm.settings(env)
     except llm.AIError as e:
         return [result(AI_ENDPOINT, "settings", FAIL, str(e),
-                       "fix O33_AI_URL / O33_AI_MODEL in ~/.bashrc, or unset O33_AI_URL to use Claude")]
+                       "fix NX33_AI_URL / NX33_AI_MODEL in ~/.bashrc, or unset NX33_AI_URL to use Claude")]
     label = llm.model_label(model, base)
     first = result(AI_ENDPOINT, "settings", OK,
-                   f"--ai uses {label}" + (" (with O33_AI_KEY)" if key else ""))
+                   f"--ai uses {label}" + (" (with NX33_AI_KEY)" if key else ""))
     try:
         models = llm.list_models(env, timeout=TIMEOUT)
     except llm.AIError as e:
         return [first, result(AI_ENDPOINT, "answers", WARN, f"{e}, so it wasn't checked",
-                              "start the model server, or check O33_AI_URL")]
+                              "start the model server, or check NX33_AI_URL")]
     if models and model not in models:
         return [first, result(AI_ENDPOINT, "answers", WARN,
                               f"the endpoint answers, but {model} isn't in its model list",
-                              "check O33_AI_MODEL's spelling (or pull the model first)")]
+                              "check NX33_AI_MODEL's spelling (or pull the model first)")]
     return [first, result(AI_ENDPOINT, "answers", OK, f"{llm.where(base)} answers and lists {model}"
                           if models else f"{llm.where(base)} answers")]
 
@@ -888,7 +891,7 @@ def key_file_result(path=None, environ=None, old=None):
     if keys.left_behind(path, old):
         return result(MCP, "key file", WARN,
                       f"no key file ({path}), but the old one is still at {old} (the suite was renamed "
-                      "to OSLO-33), so the MCP server runs without it", keys.move_cmd())
+                      "to Nullx33), so the MCP server runs without it", keys.move_cmd())
     if not os.path.lexists(path):
         if in_terminal:
             return result(MCP, "key file", WARN,

@@ -1,7 +1,7 @@
 """
 The suite key file (monomi/keys.py, issue #27 part A): Monomi loads only
 the keys it uses, only from a file nobody else can read, never printed; it
-leaves the other OSLO-33 tools' keys alone; `mcp keys` writes it from the
+leaves the other Nullx33 tools' keys alone; `mcp keys` writes it from the
 terminal's keys without showing them. Every test uses a temp file and a
 stand-in environment (a dict), so no real key or env var is touched.
 """
@@ -28,14 +28,19 @@ def keyfile(tmp_path):
 
 
 def test_path_is_the_shared_suite_file():
-    assert keys.keys_path().endswith(os.path.join(".config", "oslo33", "keys.env"))
+    assert keys.keys_path().endswith(os.path.join(".config", "nullx33", "keys.env"))
 
 
-# --- v1.33.0: the suite was renamed; the old folder is named, never read ------
+def test_old_path_and_move_command_point_from_oslo33_to_nullx33():
+    assert keys.old_keys_path().endswith(os.path.join(".config", "oslo33", "keys.env"))
+    assert keys.move_cmd() == "mv ~/.config/oslo33 ~/.config/nullx33"
+
+
+# --- v1.35.0: renamed to Nullx33; the old folder is named, never read --------
 
 
 def test_old_file_left_behind_is_named_with_the_move_command_and_not_loaded(tmp_path):
-    new, old = tmp_path / "oslo33" / "keys.env", tmp_path / "0x41" / "keys.env"
+    new, old = tmp_path / "nullx33" / "keys.env", tmp_path / "oslo33" / "keys.env"
     old.parent.mkdir()
     old.write_text(f"OTX_API_KEY={OTX}\n")
     os.chmod(old, 0o600)
@@ -47,7 +52,7 @@ def test_old_file_left_behind_is_named_with_the_move_command_and_not_loaded(tmp_
 
 
 def test_no_old_file_means_the_usual_no_key_note(tmp_path):
-    notes = keys.load(str(tmp_path / "oslo33" / "keys.env"), {}, old=str(tmp_path / "0x41" / "keys.env"))
+    notes = keys.load(str(tmp_path / "nullx33" / "keys.env"), {}, old=str(tmp_path / "oslo33" / "keys.env"))
     assert notes[0].startswith("no key file") and "old one" not in notes[0]
 
 
@@ -60,10 +65,10 @@ def test_new_file_wins_even_if_the_old_one_is_still_there(tmp_path, keyfile):
 
 
 def test_doctor_warns_about_the_old_file_with_the_move_command(tmp_path):
-    old = tmp_path / "0x41" / "keys.env"
+    old = tmp_path / "oslo33" / "keys.env"
     old.parent.mkdir()
     old.write_text("OTX_API_KEY=x\n")
-    r = doctor.key_file_result(str(tmp_path / "oslo33" / "keys.env"), {}, old=str(old))
+    r = doctor.key_file_result(str(tmp_path / "nullx33" / "keys.env"), {}, old=str(old))
     assert r["status"] == doctor.WARN and r["fix"] == keys.move_cmd() and str(old) in r["detail"]
 
 
@@ -135,7 +140,7 @@ def test_bad_lines_are_noted_by_line_number_not_content(keyfile):
 # --- monomi.py mcp keys -----------------------------------------------------------
 
 def test_write_from_env_writes_a_private_file_without_showing_values(tmp_path):
-    path = tmp_path / "cfg" / "oslo33" / "keys.env"
+    path = tmp_path / "cfg" / "nullx33" / "keys.env"
     shown = []
     code = keys.write_from_env(str(path), {"OTX_API_KEY": OTX, "ANTHROPIC_API_KEY": "sk"},
                                ask=lambda q: "y", out=shown.append)

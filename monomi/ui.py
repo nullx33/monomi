@@ -64,13 +64,13 @@ LOGO_WIDTH = max(len(row) for row in LOGO)
 
 
 def banner() -> str:
-    """The big white "monomi" with "by OSLO-33 · version" under its right edge.
+    """The big white "monomi" with "by Nullx33 · version" under its right edge.
 
     Terminals narrower than the logo get a one-line version instead,
     so the big one never wraps into a mess.
     """
-    tag_text = f"by OSLO-33 · v{VERSION}"
-    tag = paint("by ", GREY) + paint("OSLO-33", BOLD, WHITE) + paint(f" · v{VERSION}", GREY)
+    tag_text = f"by Nullx33 · v{VERSION}"
+    tag = paint("by ", GREY) + paint("Nullx33", BOLD, WHITE) + paint(f" · v{VERSION}", GREY)
 
     cols = shutil.get_terminal_size((110, 24)).columns
     if cols <= LOGO_WIDTH:

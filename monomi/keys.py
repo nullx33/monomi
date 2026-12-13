@@ -4,17 +4,18 @@ API keys for MONOMI's MCP server.
 The Claude app starts the MCP server without reading ~/.bashrc, so a key set
 there never reaches it, and the OTX source quietly falls back to its saved
 copy. So the server loads keys at startup from one file, shared by the whole
-OSLO-33 suite (`s33k mcp` reads the same file):
+Nullx33 suite (`s33k mcp` reads the same file):
 
-    ~/.config/oslo33/keys.env      OTX_API_KEY=...   (one per line, # comments ok)
+    ~/.config/nullx33/keys.env      OTX_API_KEY=...   (one per line, # comments ok)
 
-Until v1.33.0 the folder was ~/.config/0x41/. Nothing reads the old one any
-more: when only the old file exists, the startup notes and `doctor` say so and
-give the one command that moves it (move_cmd()). Keys are never copied for you.
+Until v1.35.0 the folder was ~/.config/oslo33/ (and before v1.33.0,
+~/.config/0x41/). Nothing reads the old one any more: when only the old file
+exists, the startup notes and `doctor` say so and give the one command that
+moves it (move_cmd()). Keys are never copied for you.
 
 Rules:
 - MONOMI loads only the keys it uses (USED). The file may also hold keys
-  other OSLO-33 tools use (SUITE, e.g. NVD_API_KEY for KAIDOKU): those are
+  other Nullx33 tools use (SUITE, e.g. NVD_API_KEY for KAIDOKU): those are
   left alone, never loaded here and never dropped when MONOMI rewrites the
   file. Any other name is ignored with a note. No ANTHROPIC_API_KEY on
   purpose: nothing over MCP uses AI.
@@ -37,17 +38,17 @@ SUITE = ("OTX_API_KEY", "SUBDOMAIN_CENTER_API_KEY", "NVD_API_KEY")   # what the 
 
 
 def keys_path() -> str:
-    return os.path.join(os.path.expanduser("~"), ".config", "oslo33", "keys.env")
+    return os.path.join(os.path.expanduser("~"), ".config", "nullx33", "keys.env")
 
 
 def old_keys_path() -> str:
-    """Where the file lived before the suite was renamed (v1.33.0). Read
-    only to say it should be moved, never to load keys from."""
-    return os.path.join(os.path.expanduser("~"), ".config", "0x41", "keys.env")
+    """Where the file lived before the suite was renamed to Nullx33 (v1.35.0).
+    Read only to say it should be moved, never to load keys from."""
+    return os.path.join(os.path.expanduser("~"), ".config", "oslo33", "keys.env")
 
 
 def move_cmd() -> str:
-    return "mv ~/.config/0x41 ~/.config/oslo33"
+    return "mv ~/.config/oslo33 ~/.config/nullx33"
 
 
 def left_behind(path: str, old: str | None) -> bool:
@@ -102,7 +103,7 @@ def load(path: str | None = None, environ=None, old: str | None = None) -> list:
     environ = os.environ if environ is None else environ
     if left_behind(path, old):
         return [f"no key file ({path}), but the old one is still at {old} (the suite was renamed "
-                f"to OSLO-33): OTX runs without a key over MCP until you move it: {move_cmd()}"]
+                f"to Nullx33): OTX runs without a key over MCP until you move it: {move_cmd()}"]
     if not os.path.lexists(path):
         return [f"no key file ({path}): OTX runs without a key over MCP "
                 "(`python monomi.py mcp keys` writes one)"]
@@ -158,7 +159,7 @@ def write_from_env(path: str | None = None, environ=None, ask=input, out=print) 
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # 600 from the first byte
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("# API keys for the OSLO-33 suite's MCP servers. Only you can read this file.\n")
+        f.write("# API keys for the Nullx33 suite's MCP servers. Only you can read this file.\n")
         for name, value in keys.items():
             f.write(f"{name}={value}\n")
     os.chmod(tmp, 0o600)

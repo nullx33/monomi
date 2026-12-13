@@ -1,6 +1,6 @@
 """The contract with Akashi: what Akashi v0.1 reads from Monomi.
 
-Akashi (OSLO-33/akashi) proves Monomi's leads. It reads a saved scan
+Akashi (Nullx33/akashi) proves Monomi's leads. It reads a saved scan
 (`--json`, run through build_evidence() and build_paths()) and imports a few
 of Monomi's functions. Everything here is what it relies on. If a change
 renames, moves or drops one of these, this test fails before Akashi breaks.

@@ -1,8 +1,8 @@
 """
 AI synthesis layer: turns raw recon data into a plain-English summary.
 
-This is the OSLO-33 difference: other tools dump lists, this one explains them.
-Claude by default (ANTHROPIC_API_KEY). With O33_AI_URL set, any
+This is the Nullx33 difference: other tools dump lists, this one explains them.
+Claude by default (ANTHROPIC_API_KEY). With NX33_AI_URL set, any
 OpenAI-compatible endpoint instead (v1.34.0, see llm.py). Either way the
 prompt and the data are the same, and code has already decided the findings.
 """
@@ -15,7 +15,7 @@ from monomi.enrich import DNS_LABELS
 MAX_HOSTS = 400  # keep requests small and cheap on very large domains
 MAX_EVIDENCE = 600  # same idea for the evidence list
 
-SYSTEM_PROMPT = """You are a security analyst at OSLO-33, writing an external \
+SYSTEM_PROMPT = """You are a security analyst at Nullx33, writing an external \
 attack-surface summary for an authorized assessment. Your reader is the \
 domain owner or the security team they hired. Be clear, practical, and \
 defensive in focus.
@@ -259,10 +259,13 @@ CUT_OFF_NOTE = "\n\n> **Note:** this report hit the length limit and was cut off
 def ask(system: str, user: str, max_tokens: int) -> tuple[str, str]:
     """One question to the AI. Returns (text, model_used).
 
-    O33_AI_URL set: that OpenAI-compatible endpoint (llm.py). Otherwise
+    NX33_AI_URL set: that OpenAI-compatible endpoint (llm.py). Otherwise
     Claude, exactly as before v1.34.0.
     """
     from monomi import llm
+    note = llm.old_vars_note()
+    if note:   # never fall back to Claude when a local model was meant
+        raise RuntimeError(f"{note}: {llm.RENAME_FIX}. Nothing was sent.")
     if llm.configured():
         text, model, cut_off = llm.complete(system, user, max_tokens)
     else:
@@ -273,7 +276,7 @@ def ask(system: str, user: str, max_tokens: int) -> tuple[str, str]:
 def ask_claude(system: str, user: str, max_tokens: int) -> tuple[str, str, bool]:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise RuntimeError("ANTHROPIC_API_KEY is not set (see README step for the API key), "
-                           "or set O33_AI_URL and O33_AI_MODEL to use another model.")
+                           "or set NX33_AI_URL and NX33_AI_MODEL to use another model.")
 
     import anthropic  # imported here so scans without --ai don't need it
 
@@ -368,7 +371,7 @@ def summarize(results: dict) -> tuple[str, str]:
 
 # --- IP threat-intel verdict (--investigate-ip --ai) ---
 
-IP_SYSTEM_PROMPT = """You are a threat-intel analyst at OSLO-33. Someone saw \
+IP_SYSTEM_PROMPT = """You are a threat-intel analyst at Nullx33. Someone saw \
 these IP addresses (e.g. in their logs or alerts) and wants to know what \
 kind of IPs they are. Your reader is defending their own systems. Be clear, \
 practical and honest about what the data can and can't show.
