@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
+from monomi import versionconf
 from monomi.common import USER_AGENT
 
 API_URL = "https://internetdb.shodan.io/{ip}"
@@ -448,6 +449,8 @@ def lookup(enrichment: dict, workers: int = 8, target: str = "") -> dict:
             data["edge_reason"] = edge_reason(meta["provider"], data["cpes"], meta["canonicals"], ip)
             data["shared_edge"] = data["edge_reason"] is not None
             data["risky"] = [f"{p}/{RISKY_PORTS[p]}" for p in data["ports"] if p in RISKY_PORTS]
+            if data["vulns"]:     # v1.36.0: can these CVE matches be trusted? (distro backports)
+                data["version_confidence"] = versionconf.classify(data["cpes"])
             found[ip] = data
 
     # Someone else's server, though not a CDN edge (v1.23.1): labeled with what

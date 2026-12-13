@@ -21,7 +21,7 @@ from monomi.common import VERSION, is_hostname, now_utc
 from monomi.importers import bbot, spiderfoot, subfinder
 from monomi import (activelog, content, doctor, emailauth, enrich, evidence, expand, exposed, fingerprint, gate,
                     history, home, internetdb, llm, mcp_setup, paths, probe, rate, report, research,
-                    scope, suggest, takeover, threatintel, ui)
+                    scope, suggest, takeover, threatintel, ui, versionconf)
 from monomi.ui import fail, good, info, warn
 
 # Reports always go in the monomi folder, wherever the command is run from
@@ -655,6 +655,18 @@ def show_wildcards(data: dict, target: str = "") -> None:
                   f"{_list(certified[:8], len(certified))}")
 
 
+def distro_note(own: list) -> str | None:
+    """v1.36.0: how many of the target's servers with CVEs are distro builds,
+    whose matched versions are usually backported (fixed) already."""
+    distro = [d for d in own if d.get("vulns") and (d.get("version_confidence") or {}).get("level") == versionconf.DISTRO]
+    if not distro:
+        return None
+    n = len({c for d in distro for c in d["vulns"]})
+    names = sorted({d["version_confidence"]["distro"] for d in distro})
+    return (f"{len(distro)} of these servers are distro builds ({', '.join(names)}): their {n} CVE match(es) "
+            "come from versions that backport fixes, so most are likely already fixed (version_confidence)")
+
+
 def run_ports(results: dict, enrichment: dict, cves_file: str | None) -> None:
     """--ports: ask Shodan InternetDB about every IP from --enrich, print what's exposed."""
     print()
@@ -687,6 +699,9 @@ def run_ports(results: dict, enrichment: dict, cves_file: str | None) -> None:
             f"{ui.paint(str(n_cves), ui.BOLD, ui.RED if n_cves else ui.GREEN)} unique CVE(s)"
             + (" (matched from software versions; verify before acting)." if n_cves else ".")
         )
+        note = distro_note(own)
+        if note:
+            info(note)
         if exposure["risky"]:
             warn("Services that usually shouldn't face the internet:")
             for ip, risky in exposure["risky"]:
@@ -1653,6 +1668,8 @@ def main() -> int:
             run_ports(results, data, args.cves)
         if args.fingerprint:
             run_fingerprint(results, data, active_scope, active)
+            if versionconf.refine(results):      # v1.36.0: a header like "(Red Hat ...)" marks a distro build
+                info("Fingerprint headers marked more servers as distro builds (their CVE versions may be backported)")
         if args.probe:
             run_probe(results, data, active_scope, active)
         if args.exposed_files:
