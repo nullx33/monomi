@@ -451,6 +451,9 @@ def lookup(enrichment: dict, workers: int = 8, target: str = "") -> dict:
             data["risky"] = [f"{p}/{RISKY_PORTS[p]}" for p in data["ports"] if p in RISKY_PORTS]
             if data["vulns"]:     # v1.36.0: can these CVE matches be trusted? (distro backports)
                 data["version_confidence"] = versionconf.classify(data["cpes"])
+                fit = versionconf.host_fit(data["hosts"], data["cpes"])   # v1.36.2: stale record?
+                if fit:
+                    data["host_mismatch"] = fit
             found[ip] = data
 
     # Someone else's server, though not a CDN edge (v1.23.1): labeled with what

@@ -667,6 +667,12 @@ def distro_note(own: list) -> str | None:
             "come from versions that backport fixes, so most are likely already fixed (version_confidence)")
 
 
+def mismatch_lines(own: list) -> list[str]:
+    """v1.36.2: (ip, data) pairs whose Shodan software doesn't fit the host's
+    name, one line each: the record may be old, so the CVEs may not be its own."""
+    return [f"{ip}: {d['host_mismatch']['why']}" for ip, d in sorted(own) if d.get("host_mismatch")]
+
+
 def run_ports(results: dict, enrichment: dict, cves_file: str | None) -> None:
     """--ports: ask Shodan InternetDB about every IP from --enrich, print what's exposed."""
     print()
@@ -702,6 +708,8 @@ def run_ports(results: dict, enrichment: dict, cves_file: str | None) -> None:
         note = distro_note(own)
         if note:
             info(note)
+        for line in mismatch_lines([(ip, d) for ip, d in exposure["ips"].items() if internetdb.is_own(d)]):
+            warn(f"Software doesn't fit the host: {line}")
         if exposure["risky"]:
             warn("Services that usually shouldn't face the internet:")
             for ip, risky in exposure["risky"]:

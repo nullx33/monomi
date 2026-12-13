@@ -37,7 +37,7 @@ only closed when every one of its actions is done.
 import ipaddress
 import re
 
-from monomi import gate
+from monomi import gate, versionconf
 from monomi.categorize import RULES as CATEGORY_RULES, _find_match, categorize
 from monomi.content import SEVERITY_ORDER
 from monomi.evidence import OWNERS
@@ -432,6 +432,12 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
 
     exp = results.get("exposure") or {}
     exp_ips = exp.get("ips", {})
+    # Distro builds (v1.36.2): the gate doesn't count their CVE matches as an
+    # observed way in (check 5, gate.distro_ips). Here they only change the
+    # wording, so a lead never reads like a finding.
+    distro_ips = {ip: (d.get("version_confidence") or {}).get("distro") or "a distribution"
+                  for ip, d in exp_ips.items()
+                  if (d.get("version_confidence") or {}).get("level") == versionconf.DISTRO}
     # A lead's "missing" line must not say "none found" when nobody looked
     looked = "exposure" in results
 
@@ -585,6 +591,9 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
                                "to public exploits (versions must be verified)", leaks, "Lead"))
         side_door_ips.update(ips)
         door = risky + cves + [fact for _, fact in secrets]  # a way into the server itself (gate check 5)
+        # v1.36.2: the gate doesn't count a distro build's CVEs as a way in
+        # (check 5), so the title only promises a side door when something else is
+        real_door = risky + [e for e in cves if e["host"] not in distro_ips] + [fact for _, fact in secrets]
         no_door = (f"nothing shows a way into {'this host' if one else 'these hosts'} yet "
                    + (f"(no risky open service or known CVE on {where})" if looked else
                       f"(open services and known CVEs on {where} weren't looked up: --ports wasn't run)"))
@@ -600,7 +609,7 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
         if cves:
             # The CVE is on the server itself, so closing the doors isn't enough
             actions.append(_action(leaks, f"Upgrade or patch the server software on {where}"))
-        title = (f"Use {who} as a side door into {where}" if door else
+        title = (f"Use {who} as a side door into {where}" if real_door else
                  f"Check whether {who} {'is' if one else 'are'} a side door into {where}")
         candidates.append(_path(title, "Medium", steps, f"Access to the server that also runs {shared[0]}",
                                 actions, door=door, no_door=no_door, hosts=hosts, ips=sorted(ips),
@@ -634,6 +643,16 @@ def build_paths(results: dict, evidence: list[dict], scope=None) -> dict:
         steps = [_step(f"{ip} shows software versions or matching CVEs", cves + leaks, "Observed"),
                  _step("An attacker checks whether the running version really has those flaws "
                        "and tries public exploits", cves + leaks, "Lead")]
+        if ip in distro_ips:
+            # v1.36.2: the gate makes this a lead (check 5); the words say why
+            distro = distro_ips[ip].split(" (")[0]
+            hosts = on_ip or exp_ips[ip].get("hosts", [])
+            candidates.append(_path(f"Check whether the CVEs matched to {ip} apply ({distro} build)", "Low",
+                                    steps, "Server compromise, if the version is really vulnerable", action,
+                                    door=cves, hosts=hosts, ips=[ip], rule="known_cves",
+                                    targets=_targets(hosts, [ip], cves=exp_ips[ip].get("vulns", []),
+                                                     versions=_versions(results, sorted({e["host"] for e in leaks})))))
+            continue
         candidates.append(_path(f"Exploit known flaws on {ip}", "Medium", steps,
                                 "Server compromise, if the version is really vulnerable", action,
                                 door=cves, hosts=on_ip or exp_ips.get(ip, {}).get("hosts", []), ips=[ip],

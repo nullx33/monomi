@@ -37,6 +37,7 @@ from monomi.categorize import _find_match
 from monomi.internetdb import (SHARED_EDGE, SHARED_FRONT_DOOR, THIRD_PARTY_HOSTING, cloud_infra_from_cname,
                                dns_steering_from_cname, edge_from_cname, edge_from_ip, front_door_from_cname,
                                third_party_from_cname, third_party_from_ip)
+from monomi.versionconf import DISTRO
 
 # Kinds of path bug bounty programs often list as out of scope (gate "notes")
 PROGRAM_NOTES = {
@@ -243,6 +244,7 @@ class Context:
         self.not_own = not_own_ips(results)
         enr = results.get("enrichment") or {}
         self.private = {ip for h in enr.get("hosts", {}).values() for ip in h.get("private_ips", [])}
+        self.distro = distro_ips(results)
 
 
 def _names(items, most=3):
@@ -374,12 +376,31 @@ def confirmed_twice(candidate: dict, ctx: Context) -> str | None:
     return None
 
 
+def distro_ips(results: dict) -> dict[str, tuple[str, int]]:
+    """v1.36.2: {ip: (distro, CVE count)} for the target's servers whose
+    version_confidence is distro_build: their CVE matches come from versions
+    that backport fixes (versionconf.py), so they aren't a way in."""
+    ips = ((results.get("exposure") or {}).get("ips") or {})
+    return {ip: (((d.get("version_confidence") or {}).get("distro") or "a distribution").split(" (")[0],
+                 len(d.get("vulns") or []))
+            for ip, d in ips.items() if (d.get("version_confidence") or {}).get("level") == DISTRO}
+
+
 def way_in(candidate: dict, ctx: Context) -> str | None:
     """Check 5, observed way in: the path's door is an observed fact (a risky
-    open service, a matched CVE, a claimable dangling CNAME, a DMARC record)."""
+    open service, a matched CVE, a claimable dangling CNAME, a DMARC record).
+    A CVE matched on a distro build doesn't count (v1.36.2): the version
+    it was matched to is usually backported, so it isn't shown to apply."""
     gate_input = candidate["gate_input"]
-    if gate_input["door"]:
+    door = [e for e in gate_input["door"]
+            if not (isinstance(e, dict) and e.get("kind") == "cves" and e.get("host") in ctx.distro)]
+    if door:
         return None
+    if gate_input["door"]:
+        hit = sorted({e["host"] for e in gate_input["door"]})   # all of them distro CVE facts
+        parts = [f"{ip} is a {ctx.distro[ip][0]} build: its {ctx.distro[ip][1]} CVE match(es)" for ip in hit]
+        return (f"{'; '.join(parts)} come from versions that backport fixes, so none is shown to "
+                "apply (version_confidence)")
     return gate_input["no_door"]
 
 

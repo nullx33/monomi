@@ -165,3 +165,58 @@ def refine(results: dict) -> int:
             d["version_confidence"] = label
             changed += 1
     return changed
+
+
+# Software that doesn't fit the host (v1.36.2). From a bug bounty run: an IP
+# whose only name is core-kafka-broker-payments-0 showed Odoo, Django and
+# PyGreSQL in Shodan's data, a Python web app on a Kafka broker. Cloud
+# addresses get reused and InternetDB never says when it last saw an IP, so
+# the likeliest answer is an old record of whoever had the address before.
+# The CVEs then aren't this server's at all. Only flagged when every host on
+# the IP is named for one of these jobs (a mixed server could run anything),
+# and only for web app software, which none of these jobs needs.
+HOST_ROLES = [
+    ({"kafka", "broker", "zookeeper", "rabbitmq", "amqp", "mqtt", "nats"}, "message broker"),
+    ({"mail", "mta", "smtp", "mx", "imap", "pop", "pop3", "postfix", "exim"}, "mail server"),
+    ({"vpn", "openvpn", "wireguard", "ipsec"}, "VPN"),
+    ({"pbx", "sip", "voip", "asterisk", "freeswitch"}, "phone system"),
+    ({"ns", "dns", "resolver", "bind"}, "DNS server"),
+    ({"redis", "memcached", "mongo", "mongodb", "mysql", "postgres", "postgresql", "db",
+      "elasticsearch", "cassandra"}, "database"),
+]
+WEB_APPS = {
+    "odoo": "Odoo", "django": "Django", "flask": "Flask", "wordpress": "WordPress",
+    "drupal": "Drupal", "joomla": "Joomla", "joomla!": "Joomla", "magento": "Magento",
+    "laravel": "Laravel", "ruby_on_rails": "Rails", "rails": "Rails", "strapi": "Strapi",
+    "ghost": "Ghost", "mediawiki": "MediaWiki", "phpmyadmin": "phpMyAdmin", "moodle": "Moodle",
+    "nextcloud_server": "Nextcloud", "owncloud": "ownCloud", "prestashop": "PrestaShop",
+}
+
+
+def _role(host: str):
+    """The job a host's name says it does, or None. Words are split on dots
+    and dashes, with trailing digits dropped (mta1, ns2, broker-0)."""
+    words = {re.sub(r"\d+$", "", w) for w in re.split(r"[.\-_]", host.lower())}
+    for names, role in HOST_ROLES:
+        if words & names:
+            return role
+    return None
+
+
+def host_fit(hosts, cpes):
+    """None when the software fits, else {"role", "software", "why"} (v1.36.2)."""
+    hosts = list(hosts or [])
+    roles = {_role(h) for h in hosts}
+    if not hosts or None in roles or len(roles) != 1:
+        return None
+    software = sorted({WEB_APPS[p[2]] for p in map(_cpe_parts, cpes or [])
+                       if len(p) >= 3 and p[0] == "a" and p[2] in WEB_APPS})
+    if not software:
+        return None
+    role = roles.pop()
+    named = ", ".join(hosts[:2]) + (f" and {len(hosts) - 2} more" if len(hosts) > 2 else "")
+    return {"role": role, "software": software,
+            "why": (f"named like a {role} ({named}), but Shodan shows web app software "
+                    f"({', '.join(software)}): its record for this IP may be old (cloud addresses "
+                    "get reused), so its CVEs may not be this server's. --fingerprint checks what "
+                    "answers now")}
