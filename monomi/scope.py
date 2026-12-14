@@ -13,6 +13,16 @@ be pasted in):
                          NOT example.com itself: list it separately
     !blog.example.com    exclusion: never in scope, even if a rule above
                          matches. Exclusions always win.
+    !*test*.example.com  pattern exclusion (v1.38): any host under
+                         example.com whose name contains "test"
+                         (api-test, test.eu, latest...). '*' inside a
+                         name is allowed in exclusions only, because a
+                         wider exclusion can only make scope smaller.
+
+An exclusion line that can't be read makes the whole file unusable
+(problem() says which lines), because silently skipping it would put
+back in scope something the program took out. A bad inclusion line is
+just left out (that can only make scope smaller).
 
 Rules are case-insensitive; one trailing dot and a port (":443") are
 dropped. Lines that aren't a hostname rule are rejected with the reason
@@ -35,6 +45,13 @@ from urllib3.util import parse_url
 LABEL_RE = re.compile(r"[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?")
 
 PORT_RE = re.compile(r":\d{1,5}$")
+
+# The literal pieces between the '*'s of a pattern exclusion: hostname
+# characters only (letters, digits, '_', '-', '.').
+GLOB_PIECE_RE = re.compile(r"[a-z0-9_.-]*")
+# What one '*' stands for in a pattern exclusion: any run of hostname
+# characters, dots included ('*test*' also matches a.test.b).
+GLOB_STAR = "[a-z0-9_.-]*"
 
 # Suffixes that many unrelated owners share, so a rule for one of them
 # would put thousands of other people's sites in scope. Not the full
@@ -103,8 +120,14 @@ class Rule:
     domain: str      # the name part, e.g. "dev.example.com"
     wildcard: bool   # True for "*.domain" (subdomains only)
     exclude: bool    # True for "!rule"
+    # A pattern exclusion ("!*test*.example.com", v1.38): the compiled
+    # pattern for the whole host. domain is then the fixed domain at the
+    # end (example.com) and wildcard is False.
+    pattern: re.Pattern | None = None
 
     def matches(self, host: str) -> bool:
+        if self.pattern is not None:
+            return self.pattern.fullmatch(host) is not None
         if self.wildcard:
             return host.endswith("." + self.domain)
         return host == self.domain
@@ -136,10 +159,23 @@ class Scope:
     def exclusions(self) -> list[Rule]:
         return [r for r in self.rules if r.exclude]
 
+    @property
+    def unreadable_exclusions(self) -> list[dict]:
+        """Rejected lines that were exclusions ('!...'). Any of these makes
+        the scope unusable (v1.38): before, they were only a warning, and
+        the hosts they meant to keep out stayed in scope."""
+        return [r for r in self.rejected if r["text"].startswith("!")]
+
     def problem(self) -> str | None:
         """Why this scope can't be used for active checks, or None if it can."""
         if self.error:
             return self.error
+        bad = self.unreadable_exclusions
+        if bad:
+            lines = ", ".join(str(r["line"]) for r in bad)
+            return (f"exclusion line(s) {lines} couldn't be read, so hosts the program put "
+                    "out of scope could be allowed: fix or remove those lines "
+                    f"(first: {bad[0]['text']!r}: {bad[0]['reason']})")
         if not self.inclusions:
             if self.exclusions:
                 return "the scope file has only exclusions, so nothing is in scope"
@@ -221,7 +257,10 @@ def parse_rule(raw: str) -> tuple[Rule | None, str | None]:
     wildcard = text.startswith("*.")
     domain = text[2:] if wildcard else text
     if "*" in domain:
-        return None, "'*' is only allowed as the first label ('*.example.com')"
+        if exclude:
+            return _pattern_exclusion(text)
+        return None, ("'*' is only allowed as the first label ('*.example.com'); "
+                      "a '*' inside a name works only in an exclusion ('!*test*.example.com')")
 
     problem = _name_problem(domain)
     if problem:
@@ -233,6 +272,30 @@ def parse_rule(raw: str) -> tuple[Rule | None, str | None]:
 
     shown = ("!" if exclude else "") + ("*." if wildcard else "") + domain
     return Rule(shown, domain, wildcard, exclude), None
+
+
+def _pattern_exclusion(text: str) -> tuple[Rule | None, str | None]:
+    """An exclusion with '*' inside a name, like "*test*.example.com" (the
+    '!' already removed). Each '*' stands for any hostname characters, dots
+    included, and the pattern must end in a fixed domain of its own, so it
+    can only ever exclude hosts under that domain."""
+    pieces = text.split("*")
+    if not all(GLOB_PIECE_RE.fullmatch(p) for p in pieces):
+        return None, "not a valid hostname pattern (only letters, digits, hyphens, dots and '*')"
+    tail = pieces[-1]
+    if "." not in tail:
+        return None, ("a pattern exclusion must end in a domain after the last '*' "
+                      "('!*test*.example.com')")
+    domain = tail.split(".", 1)[1]
+    problem = _name_problem(domain)
+    if problem:
+        return None, problem
+    if "." not in domain:
+        return None, f"'{domain}' is a single label (a whole top-level domain or a local name)"
+    if domain in SHARED_SUFFIXES:
+        return None, f"'{domain}' is shared by many unrelated owners: name your own domain under it"
+    pattern = re.compile(GLOB_STAR.join(re.escape(p) for p in pieces))
+    return Rule("!" + text, domain, False, True, pattern), None
 
 
 def parse(text: str) -> tuple[list[Rule], list[dict]]:

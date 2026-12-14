@@ -376,3 +376,107 @@ def test_check_url_matches_the_connected_host_not_the_named_one():
 def test_only_http_and_https_are_ever_sent(url, which):
     with pytest.raises(scope.OutOfScope, match="only send http"):
         scope.check_url(LAB if which == "scoped" else UNSCOPED_CLI, url)
+
+
+# --- Pattern exclusions and unreadable exclusions (v1.38) -----------------
+# Programs write exclusions like "*test*.example.com". Before v1.38 those
+# lines were rejected with a warning and the hosts they meant to keep out
+# stayed in scope (found on a real program, 2026-12-13).
+
+def test_pattern_exclusion_keeps_out_every_name_containing_the_word():
+    s = make(f"*.{D}\n!*test*.{D}\n")
+    assert s.problem() is None
+    for host in ("test." + D, "api-test." + D, "test-api." + D,
+                 "a.test.b." + D, "latest." + D):      # dots inside count too
+        m = s.match(host)
+        assert not m.allowed, host
+        assert m.reason == f"excluded by !*test*.{D}"
+    assert allowed(s, "www." + D)
+    assert allowed(s, "api." + D)
+
+
+def test_pattern_exclusion_with_a_hyphen_and_digits():
+    s = make(f"*.{D}\n!*api-v3*.{D}\n")
+    assert not allowed(s, "api-v3." + D)
+    assert not allowed(s, "eu-api-v3-beta." + D)
+    assert allowed(s, "api-v2." + D)
+    assert allowed(s, "api." + D)
+
+
+def test_pattern_exclusion_stays_under_its_domain():
+    s = make(f"*.{D}\n*.other.test\n!*test*.{D}\n")
+    assert allowed(s, "test.other.test")          # another domain: untouched
+    assert not allowed(s, "test." + D)
+    assert allowed(s, D) is False                 # apex was never in (no rule)
+
+
+def test_pattern_exclusion_does_not_match_a_lookalike_domain():
+    s = make(f"*.{D}\n!*test*.{D}\n")
+    # "test.evilexample.test" doesn't end in ".example.test"
+    assert s.rules[1].matches("test.evil" + D) is False
+
+
+def test_pattern_rule_fields():
+    s = make(f"*.{D}\n!*Test*.{D}.\n")             # case and one trailing dot
+    r = s.exclusions[0]
+    assert r.text == f"!*test*.{D}"
+    assert r.domain == D
+    assert r.exclude and not r.wildcard and r.pattern is not None
+
+
+def test_star_inside_a_name_is_still_refused_in_inclusions():
+    s = make(f"*.{D}\n*test*.{D}\n")
+    assert len(s.rules) == 1
+    assert s.rejected[0]["reason"].startswith("'*' is only allowed")
+    assert "only in an exclusion" in s.rejected[0]["reason"]
+    assert s.problem() is None                    # a bad inclusion only narrows scope
+
+
+@pytest.mark.parametrize("line,reason_start", [
+    ("!*test*", "a pattern exclusion must end in a domain"),
+    ("!*test*com", "a pattern exclusion must end in a domain"),
+    ("!*test*.com", "'com' is a single label"),
+    ("!*test*." + UK, f"'{UK}' is shared"),
+    ("!*te st*." + D, "not a valid hostname pattern"),
+    ("!*test*.-bad." + D, "not a valid hostname"),
+])
+def test_bad_pattern_exclusions_are_rejected(line, reason_start):
+    s = make(f"*.{D}\n{line}\n")
+    assert s.rejected[0]["reason"].startswith(reason_start)
+
+
+def test_an_unreadable_exclusion_makes_the_scope_unusable():
+    s = make(f"*.{D}\n!*test*\n")                 # can't tell what it keeps out
+    p = s.problem()
+    assert p.startswith("exclusion line(s) 2 couldn't be read")
+    assert "'!*test*'" in p
+    m = s.match("www." + D)                       # nothing is allowed now
+    assert not m.allowed
+    assert m.reason.startswith("no usable scope: exclusion line(s) 2")
+    with pytest.raises(scope.OutOfScope):
+        scope.check_url(s, f"https://www.{D}/")
+
+
+def test_every_unreadable_exclusion_line_is_named():
+    s = make(f"*.{D}\n!https://a.{D}\nwww.{D}\n!10.0.0.1\n")
+    assert [r["line"] for r in s.unreadable_exclusions] == [2, 4]
+    assert s.problem().startswith("exclusion line(s) 2, 4 couldn't be read")
+
+
+def test_a_real_program_style_scope_file_loads_and_enforces():
+    # The shape of a real bug bounty scope list: wildcards, exact hosts,
+    # plain exclusions and the "contains" exclusions programs use.
+    s = make("\n".join([
+        f"*.{D}", f"www.{D}", "*.shop.test",
+        f"!tokenizertest.{D}",
+        f"!*test*.{D}", f"!*staging*.{D}", f"!*api-v3*.{D}",
+        "!*test*.shop.test",
+    ]))
+    assert s.problem() is None
+    assert s.rejected == []
+    assert len(s.exclusions) == 5
+    assert allowed(s, "app." + D)
+    assert not allowed(s, "app-staging." + D)
+    assert not allowed(s, "api-v3." + D)
+    assert not allowed(s, "qa.test.shop.test")
+    assert allowed(s, "cart.shop.test")
